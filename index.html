@@ -64,7 +64,7 @@ header .spacer{flex:1}
 .add input.name{flex:1;font-size:17px}
 .add select{min-width:150px;cursor:pointer}
 .add .volwrap{position:relative}.add .volwrap:before{content:'$';position:absolute;left:12px;top:12px;font:600 15px 'Barlow',sans-serif;color:var(--muted)}
-.add .volwrap input{width:150px;padding-left:24px}.add .volwrap:after{content:'M / mo';position:absolute;right:12px;top:13px;font:500 13px 'Barlow',sans-serif;color:var(--muted)}
+.add .volwrap input{width:150px;padding-left:24px;padding-right:62px}.add .volwrap:after{content:'M / mo';position:absolute;right:12px;top:13px;font:500 13px 'Barlow',sans-serif;color:var(--muted)}
 .add button{height:44px;padding:0 22px;border:0;border-radius:10px;background:var(--teal);color:#fff;font:700 16px 'Barlow Condensed',sans-serif;text-transform:uppercase;letter-spacing:.6px;cursor:pointer;transition:.15s}
 .add button:hover{background:var(--teal-dark)}
 .add .hint{font-family:'Lora',serif;font-style:italic;color:var(--warm);font-size:13px;white-space:nowrap}
@@ -101,7 +101,6 @@ header .spacer{flex:1}
 .yd:before{display:none}
 .ydn{position:absolute;left:10px;bottom:8px;font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:26px;color:rgba(255,255,255,.55);letter-spacing:1px}
 .ydn.r{left:auto;right:10px}
-.zone.over{outline:3px dashed var(--gold);outline-offset:-6px}
 .stack{display:flex;flex-direction:column;gap:7px;min-height:120px;position:relative;z-index:1}
 .stack.dense{gap:4px}
 .stack.dense .card{padding:6px 9px 6px 10px;border-radius:7px}
@@ -125,6 +124,10 @@ header .spacer{flex:1}
 .card .stale{position:absolute;top:-5px;right:-5px;background:var(--red);color:#fff;font-size:10px;font-weight:700;border-radius:999px;padding:1px 6px;font-family:'Barlow Condensed',sans-serif;letter-spacing:.4px}
 .card .adv{opacity:0;border:0;background:var(--gold);color:var(--dark);width:24px;height:24px;border-radius:50%;font-weight:800;cursor:pointer;flex:none;transition:.12s;font-size:14px;line-height:1}
 .card:hover .adv{opacity:1}
+@media(hover:none){.card .adv{opacity:1;width:32px;height:32px;font-size:18px}.card{cursor:default}}
+.card.lift{position:fixed;z-index:60;pointer-events:none;transform:scale(1.04) rotate(-1.5deg);box-shadow:0 18px 40px rgba(0,0,0,.4);opacity:.95;width:var(--w)}
+.card.ghost{opacity:.25}
+.zone.over{outline:3px dashed var(--gold);outline-offset:-6px;background-color:rgba(255,255,255,.08)}
 .card .adv:hover{background:var(--gold-dark)}
 .zone.ez .card .adv{display:none}
 .empty{font-family:'Lora',serif;font-style:italic;color:rgba(255,255,255,.5);font-size:13px;text-align:center;padding:26px 6px}
@@ -214,7 +217,7 @@ footer .tag{font-family:'Lora',serif;font-style:italic;color:var(--teal);font-si
   .add input.name{flex:1 1 100%}
   .fieldwrap{padding-left:18px;padding-right:18px}
   .bench,footer{margin-left:18px;margin-right:18px;padding-left:0;padding-right:0}
-  .add .volwrap input{width:120px}
+  .add .volwrap input{width:130px}
   .add{flex-wrap:wrap}.add .hint{display:none}
 }
 </style>
@@ -241,7 +244,7 @@ footer .tag{font-family:'Lora',serif;font-style:italic;color:var(--teal);font-si
 
 <div class="add">
   <input class="name" id="qName" placeholder="Add a name and hit Enter. That's it." autocomplete="off">
-  <span class="volwrap"><input id="qVol" placeholder="monthly" inputmode="decimal" title="Verified monthly volume in millions"></span>
+  <span class="volwrap"><input id="qVol" placeholder="0.0" inputmode="decimal" title="Verified monthly volume in millions"></span>
   <select id="qSource" title="Where did this name come from?"></select>
   <button id="qAdd">Kick off</button>
   <span class="hint">Lands at Kickoff. Drag or click &rsaquo; to advance.</span>
@@ -462,7 +465,43 @@ function card(p){
   c.querySelector('.adv').addEventListener('click', function(e){ e.stopPropagation(); advance(p.id); });
   c.addEventListener('dragstart', function(e){ e.dataTransfer.setData('text/plain', p.id); c.classList.add('dragging'); });
   c.addEventListener('dragend', function(){ c.classList.remove('dragging'); });
+  attachTouchDrag(c, p.id);
   return c;
+}
+/* finger drag: hold the card a beat, then slide it to a zone */
+function attachTouchDrag(card, id){
+  var timer=null, lift=null, ghost=null, sx=0, sy=0, ox=0, oy=0, active=false, lastZone=null;
+  function clearOver(){ var z=document.querySelector('.zone.over'); if(z) z.classList.remove('over'); }
+  card.addEventListener('touchstart', function(e){
+    if(e.touches.length!==1 || e.target.classList.contains('adv')) return;
+    var t=e.touches[0]; sx=t.clientX; sy=t.clientY;
+    timer=setTimeout(function(){
+      active=true; var r=card.getBoundingClientRect(); ox=sx-r.left; oy=sy-r.top;
+      lift=card.cloneNode(true); lift.className='card lift '+(card.className.replace('card','')); lift.style.setProperty('--w', r.width+'px');
+      lift.style.left=(sx-ox)+'px'; lift.style.top=(sy-oy)+'px'; document.body.appendChild(lift);
+      card.classList.add('ghost'); if(navigator.vibrate) navigator.vibrate(12);
+    },260);
+  },{passive:true});
+  card.addEventListener('touchmove', function(e){
+    var t=e.touches[0];
+    if(!active){ if(Math.abs(t.clientX-sx)>8||Math.abs(t.clientY-sy)>8){ clearTimeout(timer); } return; }
+    e.preventDefault();
+    lift.style.left=(t.clientX-ox)+'px'; lift.style.top=(t.clientY-oy)+'px';
+    var el=document.elementFromPoint(t.clientX,t.clientY); var z=el? el.closest('.zone'):null;
+    if(z!==lastZone){ clearOver(); if(z) z.classList.add('over'); lastZone=z; }
+    // auto scroll near edges
+    var vh=window.innerHeight; if(t.clientY<70) window.scrollBy(0,-14); else if(t.clientY>vh-70) window.scrollBy(0,14);
+  },{passive:false});
+  function end(e){
+    clearTimeout(timer);
+    if(!active) return;
+    active=false; card.classList.remove('ghost'); if(lift){ lift.remove(); lift=null; }
+    var z=lastZone; clearOver(); lastZone=null;
+    if(z && z.dataset.yard) moveTo(id, z.dataset.yard);
+    e.preventDefault();
+  }
+  card.addEventListener('touchend', end, {passive:false});
+  card.addEventListener('touchcancel', end, {passive:false});
 }
 function renderBench(){
   var b = document.getElementById('bench');
